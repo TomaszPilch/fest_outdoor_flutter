@@ -278,8 +278,8 @@ class _TicketViewState extends State<TicketView>
       final barcodes = await _barcodeScanner.processImage(inputImage);
       if (!_canProcess || !mounted || _manual || _showingTicket) return;
       for (final barcode in barcodes) {
-        final code = barcode.rawValue;
-        if (code == null || code.trim().isEmpty) continue;
+        final code = barcode.rawValue?.trim();
+        if (code == null || code.isEmpty) continue;
         await _openTicket(code);
         break;
       }

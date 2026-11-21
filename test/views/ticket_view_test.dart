@@ -1,14 +1,24 @@
 import 'dart:async';
 
+import 'package:fest_outdoor/models/ticket.dart';
+import 'package:fest_outdoor/providers/ticket_detail_provider.dart'
+    as providers;
 import 'package:fest_outdoor/src/generated/i18n/app_localizations.dart';
 import 'package:fest_outdoor/theme/app_theme.dart';
+import 'package:fest_outdoor/views/ticket_detail.dart';
 import 'package:fest_outdoor/views/ticket_view.dart';
 import 'package:fest_outdoor/widgets/camera_view.dart';
 import 'package:fest_outdoor/widgets/code_manually_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
+
+class _MissingTicket extends providers.TicketDetail {
+  @override
+  Future<Ticket?> build(String code) async => null;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -111,6 +121,50 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('scanner skips blank QR values and opens the trimmed code', (
+    tester,
+  ) async {
+    const code = '36K7M7KN';
+    const camera = MethodChannel('plugins.flutter.io/camera');
+    const barcode = MethodChannel('google_mlkit_barcode_scanning');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(camera, (_) async => []);
+    messenger.setMockMethodCallHandler(barcode, (call) async {
+      if (call.method != 'vision#startBarcodeScanner') return null;
+      return [
+        for (final value in ['  ', ' $code\r\n'])
+          {
+            'type': BarcodeType.text.index,
+            'format': BarcodeFormat.qrCode.rawValue,
+            'rawValue': value,
+            'rect': {'left': 0.0, 'top': 0.0, 'right': 1.0, 'bottom': 1.0},
+            'points': [],
+          },
+      ];
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(camera, null);
+      messenger.setMockMethodCallHandler(barcode, null);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          providers.ticketDetailProvider.overrideWith(_MissingTicket.new),
+        ],
+        child: app(const TicketView()),
+      ),
+    );
+    final feed = tester.widget<CameraView>(find.byType(CameraView));
+    unawaited(feed.onImage(InputImage.fromFilePath('unused')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TicketDetail>(find.byType(TicketDetail)).code, code);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
 
   testWidgets('manual entry trims codes and prevents duplicate submissions', (
     tester,

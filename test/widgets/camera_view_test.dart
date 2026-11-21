@@ -56,6 +56,7 @@ void main() {
             {'name': 'back', 'lensFacing': 'back', 'sensorOrientation': 90},
           ];
         case 'create':
+          expect(call.arguments['resolutionPreset'], 'veryHigh');
           return {'cameraId': 0};
         case 'initialize':
           expect(call.arguments['imageFormatGroup'], 'nv21');
